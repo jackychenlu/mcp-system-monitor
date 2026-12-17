@@ -1,0 +1,36 @@
+# mcp-system-monitor
+
+透過 stdio 以 JSON 工具呼叫方式提供 CPU／記憶體／磁碟／網路／主機／程序資訊的唯讀系統監控工具（Go），另附一個本機 Flask 儀表板範例。
+
+> English summary: A read-only Go system monitor exposing CPU, memory, disk, network, host and process info via JSON tool calls over stdio, plus a local-only Flask dashboard example. Build from source; no prebuilt binaries are distributed.
+
+## 功能
+- 工具：`get_cpu_info`、`get_memory_info`、`get_disk_info`、`get_network_info`、`get_host_info`、`get_process_info`（`limit` 上限 200）。
+- 核心程式只讀取系統資訊，不執行 shell、不修改系統。
+
+## 快速開始
+```bash
+cd CUP
+go build -o mcp-monitor .
+echo '{"name":"get_memory_info","arguments":{}}' | ./mcp-monitor
+```
+Windows 請自行 build 出 `mcp-monitor.exe` 後放到 `MCP/bin/`（repo 不再附預編譯 binary，避免供應鏈風險）；`MCP/bin/check_system.ps1`／`.bat` 為呼叫範例，不需系統管理員權限。
+
+## Web 儀表板（選用，本機限定）
+```bash
+cd MCP/web
+pip install -r requirements.txt
+python app.py   # 預設綁 127.0.0.1:5000、debug 關閉
+```
+可用 `HOST`／`PORT` 環境變數調整；`FLASK_DEBUG=1` 才開 debug。**不要**把未加認證的儀表板公開到網際網路，它會回傳程序清單等主機資訊。
+
+## 開發／測試
+```bash
+cd CUP && go vet ./... && go test ./...
+```
+
+## 安全注意事項
+見 [SECURITY.md](SECURITY.md)。舊版曾附預編譯 exe 且 web 範例綁 0.0.0.0 開 debug，皆已移除／修正；請勿使用舊版 binary。
+
+## 授權
+MIT，見 [LICENSE](LICENSE)。維護狀態：個人專案，盡力維護。

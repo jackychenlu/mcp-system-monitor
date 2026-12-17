@@ -1,10 +1,4 @@
-# 检查是否以管理员权限运行
-$isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) {
-    Write-Host "请以管理员权限运行此脚本！" -ForegroundColor Red
-    Start-Process powershell -Verb RunAs -ArgumentList "-File `"$PSCommandPath`""
-    exit
-}
+# 不需要系統管理員權限，也不會自我提權；部分程序資訊可能因權限不足而缺漏。
 
 # 定义函数来发送命令并获取结果
 function Send-Command {

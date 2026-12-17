@@ -99,7 +99,7 @@ func getProcessDetail(p *process.Process) (*ProcessDetail, error) {
 	}
 
 	status, err := p.Status()
-	if err != nil {
+	if err != nil || len(status) == 0 {
 		status = []string{"unknown"}
 	}
 
