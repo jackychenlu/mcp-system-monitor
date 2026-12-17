@@ -175,6 +175,12 @@ func handleToolCall(call ToolCall) Response {
 		if limitFloat, ok := call.Arguments["limit"].(float64); ok {
 			limit = int(limitFloat)
 		}
+		if limit < 1 {
+			limit = 10
+		}
+		if limit > 200 {
+			limit = 200
+		}
 		sortBy, _ := call.Arguments["sort_by"].(string)
 		if sortBy == "" {
 			sortBy = "cpu"
