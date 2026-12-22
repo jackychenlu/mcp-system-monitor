@@ -16,8 +16,8 @@
 ## 安装
 
 ```bash
-git clone https://github.com/yourusername/mcp-monitor.git
-cd mcp-monitor
+git clone https://github.com/jackychenlu/mcp-system-monitor.git
+cd mcp-system-monitor/CUP
 go build
 ```
 
