@@ -1,8 +1,14 @@
 package cpu
 
 import (
+	"time"
+
 	"github.com/shirou/gopsutil/v3/cpu"
 )
+
+// sampleInterval 是计算使用率的取样时间。
+// 不能用 0：那会和程序启动时比较，只执行一次的程序几乎没有间隔可算。
+const sampleInterval = 200 * time.Millisecond
 
 // CPUInfo 包含CPU相关的所有信息
 type CPUInfo struct {
@@ -18,13 +24,13 @@ func GetCPUInfo(perCPU bool) (*CPUInfo, error) {
 	
 	// 获取CPU使用率
 	if perCPU {
-		percent, err := cpu.Percent(0, true)
+		percent, err := cpu.Percent(sampleInterval, true)
 		if err != nil {
 			return nil, err
 		}
 		info.PerCPU = percent
 	} else {
-		percent, err := cpu.Percent(0, false)
+		percent, err := cpu.Percent(sampleInterval, false)
 		if err != nil {
 			return nil, err
 		}

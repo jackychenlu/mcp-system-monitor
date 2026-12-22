@@ -14,7 +14,13 @@ cd CUP
 go build -o mcp-monitor .
 echo '{"name":"get_memory_info","arguments":{}}' | ./mcp-monitor
 ```
-Windows 請自行 build 出 `mcp-monitor.exe` 後放到 `MCP/bin/`（repo 不再附預編譯 binary，避免供應鏈風險）；`MCP/bin/check_system.ps1`／`.bat` 為呼叫範例，不需系統管理員權限。
+Windows（PowerShell）：
+```powershell
+cd CUP
+go build -o mcp-monitor.exe .
+'{"name":"get_memory_info","arguments":{}}' | .\mcp-monitor.exe
+```
+repo 不附預編譯 binary，避免供應鏈風險。`MCP/bin/check_system.ps1`／`.bat` 為 Windows 呼叫範例，不需系統管理員權限；要使用時把 `mcp-monitor.exe` 複製到 `MCP/bin/`，並在該資料夾執行。
 
 ## Web 儀表板（選用，本機限定）
 ```bash
@@ -22,11 +28,19 @@ cd MCP/web
 pip install -r requirements.txt
 python app.py   # 預設綁 127.0.0.1:5000、debug 關閉
 ```
+請先照上一節編譯。儀表板會依作業系統找 `mcp-monitor.exe`（Windows）或 `mcp-monitor`（Linux、macOS），先看 `MCP/bin/`，再看 `CUP/`；放在別處時用環境變數 `MCP_MONITOR_PATH` 指定完整路徑：
+```bash
+MCP_MONITOR_PATH=/path/to/mcp-monitor python app.py                  # Linux、macOS
+$env:MCP_MONITOR_PATH = "C:\path\to\mcp-monitor.exe"; python app.py   # Windows PowerShell
+```
+找不到執行檔或收集失敗時，頁面會顯示錯誤，詳細原因寫在伺服器的終端機。
+
 可用 `HOST`／`PORT` 環境變數調整；`FLASK_DEBUG=1` 才開 debug。**不要**把未加認證的儀表板公開到網際網路，它會回傳程序清單等主機資訊。
 
 ## 開發／測試
 ```bash
 cd CUP && go vet ./... && go test ./...
+cd MCP/web && python -m unittest    # 儀表板，會自行編譯 Go 程式
 ```
 
 ## 安全注意事項
