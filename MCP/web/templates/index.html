@@ -23,6 +23,7 @@
   <body>
     <div class="container mt-4">
       <h1 class="text-center mb-4">MCP 系统监控</h1>
+      <div id="error" class="alert alert-danger" role="alert" hidden></div>
       <div class="row">
         <!-- CPU 信息 -->
         <div class="col-md-6">
@@ -126,6 +127,11 @@
         fetch("/api/system_info")
           .then((response) => response.json())
           .then((data) => {
+            if (data.error) {
+              throw new Error(data.error);
+            }
+            showError("");
+
             // 更新CPU图表
             const timestamp = new Date().toLocaleTimeString();
             cpuChart.data.labels.push(timestamp);
@@ -152,17 +158,29 @@
             processList.innerHTML = "";
             data.processes.processes.forEach((process) => {
               const row = document.createElement("tr");
-              row.innerHTML = `
-                    <td>${process.name}</td>
-                    <td>${process.pid}</td>
-                    <td>${process.cpu_percent.toFixed(2)}%</td>
-                    <td>${process.memory_percent.toFixed(2)}%</td>
-                    <td>${process.status}</td>
-                `;
+              // 进程名由其他程序决定，只能当纯文本显示
+              [
+                process.name,
+                process.pid,
+                `${process.cpu_percent.toFixed(2)}%`,
+                `${process.memory_percent.toFixed(2)}%`,
+                process.status,
+              ].forEach((value) => {
+                row.insertCell().textContent = value;
+              });
               processList.appendChild(row);
             });
           })
-          .catch((error) => console.error("Error:", error));
+          .catch((error) => {
+            console.error("Error:", error);
+            showError(error.message);
+          });
+      }
+
+      function showError(message) {
+        const box = document.getElementById("error");
+        box.textContent = message;
+        box.hidden = !message;
       }
 
       // 每2秒更新一次数据
