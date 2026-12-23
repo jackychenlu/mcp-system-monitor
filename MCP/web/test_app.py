@@ -48,17 +48,19 @@ class RealMonitorTest(DashboardTest):
         self.assertEqual(memory, sorted(memory, reverse=True))
 
     def test_cpu_percent_sees_load(self):
-        busy = subprocess.Popen([sys.executable, "-c", "while True: pass"])
+        busy = subprocess.Popen(
+            [sys.executable, "-c", "print(flush=True)\nwhile True: pass"],
+            stdout=subprocess.PIPE,
+        )
         try:
+            busy.stdout.readline()  # 等子程序真的開始跑，才開始取樣
             readings = [
                 self.get(self.monitor).get_json()["cpu"]["percent"] for _ in range(3)
             ]
         finally:
             busy.kill()
-            busy.wait()
-        for percent in readings:
-            self.assertGreater(percent, 0)
-            self.assertLessEqual(percent, 100)
+            busy.communicate()
+        self.assertTrue(all(0 < percent <= 100 for percent in readings), readings)
 
     def test_official_client_lists_and_calls_all_tools(self):
         async def run():
