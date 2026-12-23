@@ -22,19 +22,18 @@ type CPUInfo struct {
 func GetCPUInfo(perCPU bool) (*CPUInfo, error) {
 	info := &CPUInfo{}
 	
-	// 获取CPU使用率
+	// 获取CPU使用率。总使用率也由各核心算出：
+	// macOS 会缓存全机的统计值，短时间内取两次可能完全相同，算出来就是 0。
+	percents, err := cpu.Percent(sampleInterval, true)
+	if err != nil {
+		return nil, err
+	}
 	if perCPU {
-		percent, err := cpu.Percent(sampleInterval, true)
-		if err != nil {
-			return nil, err
-		}
-		info.PerCPU = percent
+		info.PerCPU = percents
 	} else {
-		percent, err := cpu.Percent(sampleInterval, false)
-		if err != nil {
-			return nil, err
+		for _, percent := range percents {
+			info.Percent += percent / float64(len(percents))
 		}
-		info.Percent = percent[0]
 	}
 
 	// 获取CPU核心数
