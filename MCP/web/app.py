@@ -1,6 +1,6 @@
 from flask import Flask, render_template, jsonify
-import json
-import subprocess
+from mcp import Client, StdioServerParameters
+import asyncio
 import os
 from datetime import datetime
 
@@ -10,6 +10,7 @@ REPO_ROOT = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )
 MONITOR_NAME = "mcp-monitor.exe" if os.name == "nt" else "mcp-monitor"
+TIMEOUT_SECONDS = 15
 
 
 class MonitorNotFound(Exception):
@@ -34,37 +35,29 @@ def find_monitor():
     )
 
 
-def call_tool(monitor, name, arguments):
-    completed = subprocess.run(
-        [monitor],
-        input=json.dumps({"name": name, "arguments": arguments}),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",  # Go 端固定輸出 UTF-8，不能用 Windows 的預設編碼
-        errors="replace",
-        timeout=15,
-    )
-    for line in completed.stdout.splitlines():
-        if line.startswith("result: "):
-            response = json.loads(line[len("result: "):])
-            if response["status"] != "success":
-                raise RuntimeError(f"{name}: {response.get('error')}")
-            return response["data"]
-    raise RuntimeError(
-        f"{name}: 沒有收到結果 (exit {completed.returncode}) {completed.stderr.strip()}"
-    )
+async def call_tool(client, name, arguments):
+    result = await client.call_tool(name, arguments)
+    if result.is_error:
+        raise RuntimeError(f"{name}: {result.content[0].text}")
+    return result.structured_content
+
+
+async def collect(monitor):
+    """啟動 MCP 伺服器，用同一個連線呼叫儀表板需要的工具。"""
+    async with asyncio.timeout(TIMEOUT_SECONDS):
+        async with Client(StdioServerParameters(command=monitor)) as client:
+            return {
+                "cpu": await call_tool(client, "get_cpu_info", {"per_cpu": False}),
+                "memory": await call_tool(client, "get_memory_info", {}),
+                "processes": await call_tool(
+                    client, "get_process_info", {"limit": 10, "sort_by": "memory"}
+                ),
+                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
 
 
 def get_system_info():
-    monitor = find_monitor()
-    return {
-        "cpu": call_tool(monitor, "get_cpu_info", {"per_cpu": False}),
-        "memory": call_tool(monitor, "get_memory_info", {}),
-        "processes": call_tool(
-            monitor, "get_process_info", {"limit": 10, "sort_by": "memory"}
-        ),
-        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-    }
+    return asyncio.run(collect(find_monitor()))
 
 
 @app.route("/")

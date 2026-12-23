@@ -21,6 +21,8 @@ cd mcp-system-monitor/CUP
 go build
 ```
 
+需要 Go 1.25 或更高版本。
+
 ## 使用方法
 
 运行编译后的二进制文件：
@@ -29,7 +31,7 @@ go build
 ./mcp-monitor
 ```
 
-服务器将在 stdio 模式下启动，准备与 MCP 兼容的 LLM 客户端通信。
+服务器将在 stdio 模式下启动，准备与 MCP 兼容的 LLM 客户端通信。客户端设置见根目录的 [README](../README.md)。
 
 ## 贡献
 

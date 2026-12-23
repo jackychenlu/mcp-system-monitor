@@ -1,9 +1,11 @@
+// mcp-monitor 是唯讀的系統監控 MCP 伺服器，透過 stdio 與 MCP 客戶端溝通。
 package main
 
 import (
-	"encoding/json"
-	"fmt"
-	"os"
+	"context"
+	"log"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"mcp-monitor/cpu"
 	"mcp-monitor/disk"
@@ -13,185 +15,86 @@ import (
 	"mcp-monitor/process"
 )
 
-type Tool struct {
-	Name        string                 `json:"name"`
-	Description string                 `json:"description"`
-	Parameters  map[string]interface{} `json:"parameters"`
+const (
+	defaultProcessLimit = 10
+	maxProcessLimit     = 200
+)
+
+type noArgs struct{}
+
+type cpuArgs struct {
+	PerCPU bool `json:"per_cpu,omitempty" jsonschema:"return usage for each logical CPU instead of the total (default false)"`
 }
 
-type ToolCall struct {
-	Name      string                 `json:"name"`
-	Arguments map[string]interface{} `json:"arguments"`
+type diskArgs struct {
+	Path          string `json:"path,omitempty" jsonschema:"path whose disk usage is reported (default /)"`
+	AllPartitions bool   `json:"all_partitions,omitempty" jsonschema:"also list all partitions and I/O counters (default false)"`
 }
 
-type Response struct {
-	Status  string      `json:"status"`
-	Data    interface{} `json:"data,omitempty"`
-	Error   string      `json:"error,omitempty"`
+type networkArgs struct {
+	Interface string `json:"interface,omitempty" jsonschema:"only report this network interface (default all)"`
+}
+
+type processArgs struct {
+	PID    int32  `json:"pid,omitempty" jsonschema:"only report the process with this ID"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"maximum number of processes to list (default 10, at most 200)"`
+	SortBy string `json:"sort_by,omitempty" jsonschema:"cpu, memory, pid or name (default cpu)"`
 }
 
 func main() {
-	// 定义可用的工具
-	tools := []Tool{
-		{
-			Name:        "get_cpu_info",
-			Description: "Get CPU information and usage",
-			Parameters: map[string]interface{}{
-				"per_cpu": map[string]interface{}{
-					"type":    "boolean",
-					"default": false,
-				},
-			},
-		},
-		{
-			Name:        "get_memory_info",
-			Description: "Get system memory usage information",
-			Parameters:  map[string]interface{}{},
-		},
-		{
-			Name:        "get_disk_info",
-			Description: "Get disk usage information",
-			Parameters: map[string]interface{}{
-				"path": map[string]interface{}{
-					"type":    "string",
-					"default": "/",
-				},
-				"all_partitions": map[string]interface{}{
-					"type":    "boolean",
-					"default": false,
-				},
-			},
-		},
-		{
-			Name:        "get_network_info",
-			Description: "Get network interface and traffic information",
-			Parameters: map[string]interface{}{
-				"interface": map[string]interface{}{
-					"type":     "string",
-					"optional": true,
-				},
-			},
-		},
-		{
-			Name:        "get_host_info",
-			Description: "Get host system information",
-			Parameters:  map[string]interface{}{},
-		},
-		{
-			Name:        "get_process_info",
-			Description: "Get process information",
-			Parameters: map[string]interface{}{
-				"pid": map[string]interface{}{
-					"type":     "number",
-					"optional": true,
-				},
-				"limit": map[string]interface{}{
-					"type":    "number",
-					"default": 10,
-				},
-				"sort_by": map[string]interface{}{
-					"type":    "string",
-					"default": "cpu",
-				},
-			},
-		},
-	}
-
-	// 将工具列表转换为JSON
-	toolsJSON, err := json.Marshal(tools)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error marshaling tools: %v\n", err)
-		os.Exit(1)
-	}
-
-	// 输出工具列表
-	fmt.Printf("tools: %s\n", toolsJSON)
-
-	// 读取标准输入
-	decoder := json.NewDecoder(os.Stdin)
-	for {
-		var toolCall ToolCall
-		if err := decoder.Decode(&toolCall); err != nil {
-			break
-		}
-
-		// 处理工具调用
-		result := handleToolCall(toolCall)
-		response, _ := json.Marshal(result)
-		fmt.Printf("result: %s\n", response)
+	// stdout 只能放 MCP 訊息，其他輸出一律走 stderr（log 的預設）。
+	if err := newServer().Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+		log.Fatal(err)
 	}
 }
 
-func handleToolCall(call ToolCall) Response {
-	switch call.Name {
-	case "get_cpu_info":
-		perCPU, _ := call.Arguments["per_cpu"].(bool)
-		info, err := cpu.GetCPUInfo(perCPU)
-		if err != nil {
-			return Response{Status: "error", Error: err.Error()}
-		}
-		return Response{Status: "success", Data: info}
+func newServer() *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{Name: "mcp-system-monitor", Version: "1.0.0"}, nil)
 
-	case "get_memory_info":
-		info, err := memory.GetMemoryInfo()
-		if err != nil {
-			return Response{Status: "error", Error: err.Error()}
+	addTool(server, "get_cpu_info", "Get CPU information and usage", func(a cpuArgs) (any, error) {
+		return cpu.GetCPUInfo(a.PerCPU)
+	})
+	addTool(server, "get_memory_info", "Get system memory usage information", func(noArgs) (any, error) {
+		return memory.GetMemoryInfo()
+	})
+	addTool(server, "get_disk_info", "Get disk usage information", func(a diskArgs) (any, error) {
+		if a.Path == "" {
+			a.Path = "/"
 		}
-		return Response{Status: "success", Data: info}
+		return disk.GetDiskInfo(a.Path, a.AllPartitions)
+	})
+	addTool(server, "get_network_info", "Get network interface and traffic information", func(a networkArgs) (any, error) {
+		return network.GetNetworkInfo(a.Interface)
+	})
+	addTool(server, "get_host_info", "Get host system information", func(noArgs) (any, error) {
+		return host.GetHostInfo()
+	})
+	addTool(server, "get_process_info", "Get process information", func(a processArgs) (any, error) {
+		if a.Limit < 1 {
+			a.Limit = defaultProcessLimit
+		}
+		a.Limit = min(a.Limit, maxProcessLimit)
+		if a.SortBy == "" {
+			a.SortBy = "cpu"
+		}
+		return process.GetProcessInfo(a.PID, a.Limit, a.SortBy)
+	})
+	return server
+}
 
-	case "get_disk_info":
-		path, _ := call.Arguments["path"].(string)
-		if path == "" {
-			path = "/"
-		}
-		allPartitions, _ := call.Arguments["all_partitions"].(bool)
-		info, err := disk.GetDiskInfo(path, allPartitions)
-		if err != nil {
-			return Response{Status: "error", Error: err.Error()}
-		}
-		return Response{Status: "success", Data: info}
-
-	case "get_network_info":
-		interfaceName, _ := call.Arguments["interface"].(string)
-		info, err := network.GetNetworkInfo(interfaceName)
-		if err != nil {
-			return Response{Status: "error", Error: err.Error()}
-		}
-		return Response{Status: "success", Data: info}
-
-	case "get_host_info":
-		info, err := host.GetHostInfo()
-		if err != nil {
-			return Response{Status: "error", Error: err.Error()}
-		}
-		return Response{Status: "success", Data: info}
-
-	case "get_process_info":
-		var pid int32
-		if pidFloat, ok := call.Arguments["pid"].(float64); ok {
-			pid = int32(pidFloat)
-		}
-		limit := 10
-		if limitFloat, ok := call.Arguments["limit"].(float64); ok {
-			limit = int(limitFloat)
-		}
-		if limit < 1 {
-			limit = 10
-		}
-		if limit > 200 {
-			limit = 200
-		}
-		sortBy, _ := call.Arguments["sort_by"].(string)
-		if sortBy == "" {
-			sortBy = "cpu"
-		}
-		info, err := process.GetProcessInfo(pid, limit, sortBy)
-		if err != nil {
-			return Response{Status: "error", Error: err.Error()}
-		}
-		return Response{Status: "success", Data: info}
-
-	default:
-		return Response{Status: "error", Error: "unknown tool"}
+// addTool 註冊一個唯讀工具；參數的 schema 由 In 的欄位產生。
+func addTool[In any](server *mcp.Server, name, description string, collect func(In) (any, error)) {
+	openWorld := false
+	tool := &mcp.Tool{
+		Name:        name,
+		Description: description,
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &openWorld},
 	}
-} 
+	mcp.AddTool(server, tool, func(_ context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		data, err := collect(in)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, data, nil
+	})
+}
