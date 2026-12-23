@@ -3,14 +3,20 @@
 param([string]$Monitor = (Join-Path $PSScriptRoot "mcp-monitor.exe"))
 
 $ErrorActionPreference = "Stop"
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+# Windows PowerShell 5.1 用 [Console]::InputEncoding 寫入子程序的 stdin；
+# 帶 BOM 的 UTF-8 會讓第一則 MCP 訊息變成無效的 JSON，所以指定不帶 BOM。
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$oldInputEncoding = [Console]::InputEncoding
+$oldOutputEncoding = [Console]::OutputEncoding
+[Console]::InputEncoding = $utf8
+[Console]::OutputEncoding = $utf8
 
 $startInfo = New-Object System.Diagnostics.ProcessStartInfo
 $startInfo.FileName = $Monitor
 $startInfo.UseShellExecute = $false
 $startInfo.RedirectStandardInput = $true
 $startInfo.RedirectStandardOutput = $true
-$startInfo.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+$startInfo.StandardOutputEncoding = $utf8
 $server = [System.Diagnostics.Process]::Start($startInfo)
 
 function Send-Message([hashtable]$Message) {
@@ -61,4 +67,6 @@ try {
 } finally {
     $server.StandardInput.Close()
     if (-not $server.WaitForExit(5000)) { $server.Kill() }
+    [Console]::InputEncoding = $oldInputEncoding
+    [Console]::OutputEncoding = $oldOutputEncoding
 }
