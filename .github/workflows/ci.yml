@@ -35,3 +35,10 @@ jobs:
           python -m pip install -r requirements.txt
           python -m unittest -v
         working-directory: MCP/web
+      - name: check_system scripts
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          go build -C CUP -o ../MCP/bin/mcp-monitor.exe . || exit /b 1
+          powershell -NoProfile -ExecutionPolicy RemoteSigned -File MCP/bin/check_system.ps1 || exit /b 1
+          MCP\bin\check_system.bat < nul

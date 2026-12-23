@@ -2,6 +2,7 @@
 
 執行方式：cd MCP/web && python -m unittest
 """
+import asyncio
 import os
 import shutil
 import subprocess
@@ -9,6 +10,8 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+
+from mcp import Client, StdioServerParameters
 
 import app as dashboard
 
@@ -45,21 +48,51 @@ class RealMonitorTest(DashboardTest):
         self.assertEqual(memory, sorted(memory, reverse=True))
 
     def test_cpu_percent_sees_load(self):
-        busy = subprocess.Popen([sys.executable, "-c", "while True: pass"])
+        busy = subprocess.Popen(
+            [sys.executable, "-c", "print(flush=True)\nwhile True: pass"],
+            stdout=subprocess.PIPE,
+        )
         try:
+            busy.stdout.readline()  # 等子程序真的開始跑，才開始取樣
             readings = [
                 self.get(self.monitor).get_json()["cpu"]["percent"] for _ in range(3)
             ]
         finally:
             busy.kill()
-            busy.wait()
-        for percent in readings:
-            self.assertGreater(percent, 0)
-            self.assertLessEqual(percent, 100)
+            busy.communicate()
+        self.assertTrue(all(0 < percent <= 100 for percent in readings), readings)
 
-    def test_tool_error_is_logged(self):
-        with self.assertRaisesRegex(RuntimeError, "nope: unknown tool"):
-            dashboard.call_tool(self.monitor, "nope", {})
+    def test_official_client_lists_and_calls_all_tools(self):
+        async def run():
+            async with Client(StdioServerParameters(command=self.monitor)) as client:
+                names = sorted(tool.name for tool in (await client.list_tools()).tools)
+                return {name: await client.call_tool(name, {}) for name in names}
+
+        results = asyncio.run(run())
+        self.assertEqual(
+            list(results),
+            [
+                "get_cpu_info",
+                "get_disk_info",
+                "get_host_info",
+                "get_memory_info",
+                "get_network_info",
+                "get_process_info",
+            ],
+        )
+        for name, result in results.items():
+            self.assertFalse(result.is_error, name)
+            self.assertTrue(result.structured_content, name)
+
+    def test_tool_error_is_raised(self):
+        async def run():
+            async with Client(StdioServerParameters(command=self.monitor)) as client:
+                with self.assertRaisesRegex(RuntimeError, "get_disk_info: .+"):
+                    await dashboard.call_tool(
+                        client, "get_disk_info", {"path": "no/such"}
+                    )
+
+        asyncio.run(run())
 
 
 class FailureTest(DashboardTest):
@@ -70,14 +103,17 @@ class FailureTest(DashboardTest):
         self.assertIn("MCP_MONITOR_PATH", response.get_json()["error"])
 
     def test_unexpected_failure_is_logged_not_exposed(self):
-        # Python 直譯器不是 mcp-monitor，不會輸出 result 行
-        with self.assertLogs(dashboard.app.logger, "ERROR") as logs:
+        # Python 直譯器不是 MCP 伺服器，連線會失敗
+        with (
+            mock.patch.object(dashboard, "TIMEOUT_SECONDS", 1),
+            self.assertLogs(dashboard.app.logger, "ERROR") as logs,
+        ):
             response = self.get(sys.executable)
         self.assertEqual(response.status_code, 500)
         self.assertEqual(
             response.get_json(), {"error": "failed to collect system info"}
         )
-        self.assertIn("get_cpu_info", "\n".join(logs.output))
+        self.assertIn("Traceback", "\n".join(logs.output))
 
 
 class FindMonitorTest(unittest.TestCase):

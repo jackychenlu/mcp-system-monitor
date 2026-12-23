@@ -1,26 +1,39 @@
 # mcp-system-monitor
 
-透過 stdio 以 JSON 工具呼叫方式提供 CPU／記憶體／磁碟／網路／主機／程序資訊的唯讀系統監控工具（Go），另附一個本機 Flask 儀表板範例。
+透過 stdio 執行的 MCP（Model Context Protocol）伺服器，提供 CPU／記憶體／磁碟／網路／主機／程序資訊的唯讀系統監控工具（Go），另附一個本機 Flask 儀表板範例。
 
-> English summary: A read-only Go system monitor exposing CPU, memory, disk, network, host and process info via JSON tool calls over stdio, plus a local-only Flask dashboard example. Build from source; no prebuilt binaries are distributed.
+> English summary: A read-only system monitor in Go, exposing CPU, memory, disk, network, host and process info as an MCP server over stdio, plus a local-only Flask dashboard example. Build from source; no prebuilt binaries are distributed.
 
 ## 功能
 - 工具：`get_cpu_info`、`get_memory_info`、`get_disk_info`、`get_network_info`、`get_host_info`、`get_process_info`（`limit` 上限 200）。
 - 核心程式只讀取系統資訊，不執行 shell、不修改系統。
 
 ## 快速開始
+需要 Go 1.25 以上。
 ```bash
 cd CUP
 go build -o mcp-monitor .
-echo '{"name":"get_memory_info","arguments":{}}' | ./mcp-monitor
 ```
 Windows（PowerShell）：
 ```powershell
 cd CUP
 go build -o mcp-monitor.exe .
-'{"name":"get_memory_info","arguments":{}}' | .\mcp-monitor.exe
 ```
-repo 不附預編譯 binary，避免供應鏈風險。`MCP/bin/check_system.ps1`／`.bat` 為 Windows 呼叫範例，不需系統管理員權限；要使用時把 `mcp-monitor.exe` 複製到 `MCP/bin/`，並在該資料夾執行。
+接到 Claude Code：
+```bash
+claude mcp add system-monitor -- /完整路徑/CUP/mcp-monitor
+```
+其他 MCP 客戶端多半用這種設定，Windows 的路徑要寫成 `C:\\path\\to\\mcp-monitor.exe`：
+```json
+{
+  "mcpServers": {
+    "system-monitor": { "command": "/完整路徑/CUP/mcp-monitor" }
+  }
+}
+```
+舊版直接輸入一行 JSON 的用法（輸出 `tools:` 和 `result:`）已移除，更新後請重新編譯。
+
+repo 不附預編譯 binary，避免供應鏈風險。`MCP/bin/check_system.ps1`／`.bat` 為 Windows 呼叫範例，不需系統管理員權限；要使用時把 `mcp-monitor.exe` 複製到 `MCP/bin/`，或用 `check_system.ps1 -Monitor 路徑` 指定。
 
 ## Web 儀表板（選用，本機限定）
 ```bash
@@ -28,7 +41,7 @@ cd MCP/web
 pip install -r requirements.txt
 python app.py   # 預設綁 127.0.0.1:5000、debug 關閉
 ```
-請先照上一節編譯。儀表板會依作業系統找 `mcp-monitor.exe`（Windows）或 `mcp-monitor`（Linux、macOS），先看 `MCP/bin/`，再看 `CUP/`；放在別處時用環境變數 `MCP_MONITOR_PATH` 指定完整路徑：
+需要 Python 3.11 以上，並先照上一節編譯。儀表板會依作業系統找 `mcp-monitor.exe`（Windows）或 `mcp-monitor`（Linux、macOS），先看 `MCP/bin/`，再看 `CUP/`；放在別處時用環境變數 `MCP_MONITOR_PATH` 指定完整路徑：
 ```bash
 MCP_MONITOR_PATH=/path/to/mcp-monitor python app.py                  # Linux、macOS
 $env:MCP_MONITOR_PATH = "C:\path\to\mcp-monitor.exe"; python app.py   # Windows PowerShell
