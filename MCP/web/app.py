@@ -1,4 +1,4 @@
-from flask import Flask, render_template, jsonify
+from flask import Flask, jsonify, render_template, request
 from mcp import Client, StdioServerParameters
 import asyncio
 import os
@@ -42,7 +42,7 @@ async def call_tool(client, name, arguments):
     return result.structured_content
 
 
-async def collect(monitor):
+async def collect(monitor, sort_by="memory"):
     """啟動 MCP 伺服器，用同一個連線呼叫儀表板需要的工具。"""
     async with asyncio.timeout(TIMEOUT_SECONDS):
         async with Client(StdioServerParameters(command=monitor)) as client:
@@ -50,14 +50,14 @@ async def collect(monitor):
                 "cpu": await call_tool(client, "get_cpu_info", {"per_cpu": False}),
                 "memory": await call_tool(client, "get_memory_info", {}),
                 "processes": await call_tool(
-                    client, "get_process_info", {"limit": 10, "sort_by": "memory"}
+                    client, "get_process_info", {"limit": 10, "sort_by": sort_by}
                 ),
                 "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
 
 
-def get_system_info():
-    return asyncio.run(collect(find_monitor()))
+def get_system_info(sort_by="memory"):
+    return asyncio.run(collect(find_monitor(), sort_by))
 
 
 @app.route("/")
@@ -67,8 +67,9 @@ def index():
 
 @app.route("/api/system_info")
 def system_info():
+    sort_by = "cpu" if request.args.get("sort") == "cpu" else "memory"
     try:
-        return jsonify(get_system_info())
+        return jsonify(get_system_info(sort_by))
     except MonitorNotFound as e:
         app.logger.error("%s", e)
         return jsonify({"error": str(e)}), 503
