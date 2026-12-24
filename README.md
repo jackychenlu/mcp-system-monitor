@@ -2,10 +2,13 @@
 
 透過 stdio 執行的 MCP（Model Context Protocol）伺服器，提供 CPU／記憶體／磁碟／網路／主機／程序資訊的唯讀系統監控工具（Go），另附一個本機 Flask 儀表板範例。
 
-> English summary: A read-only system monitor in Go, exposing CPU, memory, disk, network, host and process info as an MCP server over stdio, plus a local-only Flask dashboard example. Build from source; no prebuilt binaries are distributed.
+> English summary: A read-only system monitor in Go, exposing CPU, memory, disk, network, host, live per-process usage and listening ports as an MCP server over stdio, plus a local-only Flask dashboard example. Build from source; no prebuilt binaries are distributed.
 
 ## 功能
-- 工具：`get_cpu_info`、`get_memory_info`、`get_disk_info`、`get_network_info`、`get_host_info`、`get_process_info`（`limit` 上限 200）。
+- `get_process_info`：現在最吃 CPU 或記憶體的程序，可用 `name` 篩選（`limit` 上限 200）。CPU 是取樣半秒的即時使用率，100 代表用滿一個核心。
+- `get_listening_ports`：哪些連接埠被誰佔用，例如查「3000 被哪個程式開著」。
+- `get_network_info`：網路介面與流量；`speed: true` 量目前每秒收送多少。連線清單可能很長，不需要時加 `connections: false`。
+- `get_cpu_info`、`get_memory_info`、`get_disk_info`、`get_host_info`。
 - 核心程式只讀取系統資訊，不執行 shell、不修改系統。
 
 ## 快速開始

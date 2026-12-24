@@ -32,11 +32,18 @@ type diskArgs struct {
 }
 
 type networkArgs struct {
-	Interface string `json:"interface,omitempty" jsonschema:"only report this network interface (default all)"`
+	Interface   string `json:"interface,omitempty" jsonschema:"only report this network interface (default all)"`
+	Speed       bool   `json:"speed,omitempty" jsonschema:"also measure current bytes per second for each interface; takes one second (default false)"`
+	Connections *bool  `json:"connections,omitempty" jsonschema:"include every open connection, which can be a very long list (default true)"`
+}
+
+type portArgs struct {
+	Port uint16 `json:"port,omitempty" jsonschema:"only report this port (default all)"`
 }
 
 type processArgs struct {
 	PID    int32  `json:"pid,omitempty" jsonschema:"only report the process with this ID"`
+	Name   string `json:"name,omitempty" jsonschema:"only processes whose name contains this text, ignoring case"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"maximum number of processes to list (default 10, at most 200)"`
 	SortBy string `json:"sort_by,omitempty" jsonschema:"cpu, memory, pid or name (default cpu)"`
 }
@@ -49,7 +56,7 @@ func main() {
 }
 
 func newServer() *mcp.Server {
-	server := mcp.NewServer(&mcp.Implementation{Name: "mcp-system-monitor", Version: "1.0.0"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "mcp-system-monitor", Version: "1.1.0"}, nil)
 
 	addTool(server, "get_cpu_info", "Get CPU information and usage", func(a cpuArgs) (any, error) {
 		return cpu.GetCPUInfo(a.PerCPU)
@@ -63,13 +70,16 @@ func newServer() *mcp.Server {
 		}
 		return disk.GetDiskInfo(a.Path, a.AllPartitions)
 	})
-	addTool(server, "get_network_info", "Get network interface and traffic information", func(a networkArgs) (any, error) {
-		return network.GetNetworkInfo(a.Interface)
+	addTool(server, "get_network_info", "Get network interfaces, traffic totals and, on request, current speed", func(a networkArgs) (any, error) {
+		return network.GetNetworkInfo(a.Interface, a.Speed, a.Connections == nil || *a.Connections)
+	})
+	addTool(server, "get_listening_ports", "List ports waiting for connections and the process that opened each one, e.g. to see what is using port 3000. pid 0 means the owner is not visible to the current user", func(a portArgs) (any, error) {
+		return network.GetListeners(uint32(a.Port))
 	})
 	addTool(server, "get_host_info", "Get host system information", func(noArgs) (any, error) {
 		return host.GetHostInfo()
 	})
-	addTool(server, "get_process_info", "Get process information", func(a processArgs) (any, error) {
+	addTool(server, "get_process_info", "List processes with their current CPU use (measured over half a second; 100 = one full core) and memory", func(a processArgs) (any, error) {
 		if a.Limit < 1 {
 			a.Limit = defaultProcessLimit
 		}
@@ -77,7 +87,7 @@ func newServer() *mcp.Server {
 		if a.SortBy == "" {
 			a.SortBy = "cpu"
 		}
-		return process.GetProcessInfo(a.PID, a.Limit, a.SortBy)
+		return process.GetProcessInfo(process.Query{PID: a.PID, Name: a.Name, Limit: a.Limit, SortBy: a.SortBy})
 	})
 	return server
 }

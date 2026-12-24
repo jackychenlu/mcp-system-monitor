@@ -47,6 +47,12 @@ class RealMonitorTest(DashboardTest):
         memory = [p["memory_percent"] for p in processes]
         self.assertEqual(memory, sorted(memory, reverse=True))
 
+    def test_sort_by_cpu(self):
+        with mock.patch.dict(os.environ, {"MCP_MONITOR_PATH": self.monitor}):
+            data = self.client.get("/api/system_info?sort=cpu").get_json()
+        cpu = [p["cpu_percent"] for p in data["processes"]["processes"]]
+        self.assertEqual(cpu, sorted(cpu, reverse=True))
+
     def test_cpu_percent_sees_load(self):
         busy = subprocess.Popen(
             [sys.executable, "-c", "print(flush=True)\nwhile True: pass"],
@@ -75,6 +81,7 @@ class RealMonitorTest(DashboardTest):
                 "get_cpu_info",
                 "get_disk_info",
                 "get_host_info",
+                "get_listening_ports",
                 "get_memory_info",
                 "get_network_info",
                 "get_process_info",
