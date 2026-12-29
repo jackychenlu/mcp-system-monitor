@@ -9,6 +9,8 @@
   <img src="https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-MIT-30363d?style=for-the-badge" alt="授權: MIT">
 </p>
 
+<h3><a href="README.en.md">English</a> | 繁體中文</h3>
+
 讓 AI agent 看得到這台電腦的狀況：<b>誰在吃 CPU、哪個程式佔了連接埠</b>。
 
 <br>
@@ -18,8 +20,6 @@
 </div>
 
 用 Go 寫的 MCP（Model Context Protocol）伺服器，透過 stdio 執行，提供 CPU、記憶體、磁碟、網路、主機和程序資訊。另附一個本機 Flask 儀表板範例，就是上面那張圖（介面文字目前是簡體中文）。
-
-> English summary: A read-only system monitor in Go, exposing CPU, memory, disk, network, host, live per-process usage and listening ports as an MCP server over stdio, plus a local-only Flask dashboard example. Build from source; no prebuilt binaries are distributed.
 
 ## 功能特色 🎯
 
