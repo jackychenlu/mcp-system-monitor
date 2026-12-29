@@ -86,13 +86,15 @@ flowchart LR
 
 ## Web 儀表板（選用，本機限定） 📊
 
+從 repo 根目錄開始：
+
 ```bash
 cd MCP/web
 pip install -r requirements.txt
 python app.py   # 預設綁 127.0.0.1:5000、debug 關閉
 ```
 
-請先照上一節編譯。儀表板會依作業系統找 `mcp-monitor.exe`（Windows）或 `mcp-monitor`（Linux、macOS），先看 `MCP/bin/`，再看 `CUP/`；放在別處時用環境變數 `MCP_MONITOR_PATH` 指定完整路徑：
+請先照[快速開始](#快速開始-)編譯。儀表板會依作業系統找 `mcp-monitor.exe`（Windows）或 `mcp-monitor`（Linux、macOS），先看 `MCP/bin/`，再看 `CUP/`；放在別處時用環境變數 `MCP_MONITOR_PATH` 指定完整路徑：
 
 ```bash
 MCP_MONITOR_PATH=/path/to/mcp-monitor python app.py                  # Linux、macOS
@@ -137,8 +139,8 @@ repo 不附預編譯 binary，避免供應鏈風險。
 ## 開發 🛠️
 
 ```bash
-cd CUP && go vet ./... && go test ./...
-cd MCP/web && python -m unittest    # 儀表板，會自行編譯 Go 程式
+(cd CUP && go vet ./... && go test ./...)
+(cd MCP/web && python -m unittest)    # 儀表板，會自行編譯 Go 程式
 ```
 
 ## 安全注意事項 🔒
