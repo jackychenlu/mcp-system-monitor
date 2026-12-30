@@ -71,7 +71,7 @@ jobs:
           version="$("$dir/mcp-monitor" --version | tr -d '\r')" && echo "$version"
           if [ "$GITHUB_REF_TYPE" = tag ]; then test "$version" = "mcp-monitor ${GITHUB_REF_NAME#v}"; fi
           binary="$dir/mcp-monitor"
-          if [ "$RUNNER_OS" = Windows ]; then binary="$(cygpath -w "$binary").exe"; fi
+          if [ "$RUNNER_OS" = Windows ]; then binary="$(cygpath -w "$binary")"; fi
           MCP_MONITOR_TEST_BINARY="$binary" go test -C CUP -count=1 -v .
       - uses: actions/upload-artifact@v7
         with:
