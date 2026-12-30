@@ -1,0 +1,98 @@
+name: release
+# PR 只編譯下載檔並試跑，不會發佈。
+# 推送 v1.1.0 這類標籤時，才會把檔案放進草稿 release；草稿要手動發佈，別人才看得到。
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [.github/workflows/release.yml, .github/release-notes.md, "CUP/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows-x64, goarch: amd64, cgo: "0" }
+          # gopsutil 在 macOS 要靠 cgo 才讀得到 CPU 用量
+          - { os: macos-latest, name: macos-arm64, goarch: arm64, cgo: "1" }
+          - { os: macos-latest, name: macos-x64, goarch: amd64, cgo: "1" }
+          - { os: ubuntu-latest, name: linux-x64, goarch: amd64, cgo: "0" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      NAME: mcp-system-monitor-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: CUP/go.sum
+      - name: 編譯
+        env:
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: ${{ matrix.cgo }}
+          MACOSX_DEPLOYMENT_TARGET: "13.0"
+        run: |
+          mkdir -p pkg files
+          go build -C CUP -trimpath -ldflags "-s -w" -o ../pkg/ .
+          if [ "$RUNNER_OS" = macOS ]; then vtool -show-build pkg/mcp-monitor; fi
+          cp LICENSE pkg/LICENSE.txt
+          {
+            echo "mcp-monitor contains the following open source software."
+            printf '\n===== Go standard library\n\n'
+            cat "$(go env GOROOT)/LICENSE"
+            go list -C CUP -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}|{{.Dir}}{{end}}{{end}}' . | sort -u |
+              while IFS='|' read -r module dir; do
+                [ -n "$module" ] || continue
+                printf '\n===== %s\n\n' "$module"
+                dir="${dir//\\//}"
+                cat "$dir"/LICENSE*
+                if [ -f "$dir/NOTICE" ]; then cat "$dir/NOTICE"; fi
+              done
+          } > pkg/THIRD-PARTY-LICENSES.txt
+          grep '^=====' pkg/THIRD-PARTY-LICENSES.txt
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd pkg && 7z a "../files/$NAME.zip" .)
+          else
+            tar -czf "files/$NAME.tar.gz" -C pkg .
+          fi
+      # 解壓縮做好的下載檔，用同一套測試透過 stdio 呼叫它的每個工具
+      - name: 試跑下載檔
+        run: |
+          dir="$RUNNER_TEMP/download" && mkdir "$dir"
+          if [ "$RUNNER_OS" = Windows ]; then 7z x "-o$dir" "files/$NAME.zip"; else tar -xzf "files/$NAME.tar.gz" -C "$dir"; fi
+          ls -l "$dir"
+          version="$("$dir/mcp-monitor" --version | tr -d '\r')" && echo "$version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$version" = "mcp-monitor ${GITHUB_REF_NAME#v}"; fi
+          binary="$dir/mcp-monitor"
+          if [ "$RUNNER_OS" = Windows ]; then binary="$(cygpath -w "$binary").exe"; fi
+          MCP_MONITOR_TEST_BINARY="$binary" go test -C CUP -count=1 -v .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: files/*
+          if-no-files-found: error
+  draft:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd files && sha256sum -- * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag \
+            --title "mcp-system-monitor ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md

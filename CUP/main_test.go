@@ -24,6 +24,8 @@ import (
 const (
 	runServerEnv = "MCP_MONITOR_TEST_RUN_SERVER"
 	runBusyEnv   = "MCP_MONITOR_TEST_RUN_BUSY"
+	// 設成執行檔的路徑時，改測那個檔案，例如 release 的下載檔。
+	binaryEnv = "MCP_MONITOR_TEST_BINARY"
 )
 
 // TestMain 讓測試程式也能當伺服器執行，這樣測試走的是真正的 stdio。
@@ -49,6 +51,9 @@ func connect(t *testing.T) *mcp.ClientSession {
 	t.Helper()
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(), runServerEnv+"=1")
+	if binary := os.Getenv(binaryEnv); binary != "" {
+		cmd = exec.Command(binary)
+	}
 	cmd.Stderr = os.Stderr
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil)
 	session, err := client.Connect(context.Background(), &mcp.CommandTransport{Command: cmd}, nil)
