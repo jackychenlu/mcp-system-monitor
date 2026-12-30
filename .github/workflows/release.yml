@@ -18,7 +18,7 @@ jobs:
           - { os: windows-latest, name: windows-x64, goarch: amd64, cgo: "0" }
           # gopsutil 在 macOS 要靠 cgo 才讀得到 CPU 用量
           - { os: macos-latest, name: macos-arm64, goarch: arm64, cgo: "1" }
-          - { os: macos-latest, name: macos-x64, goarch: amd64, cgo: "1" }
+          - { os: macos-15-intel, name: macos-x64, goarch: amd64, cgo: "1" }
           - { os: ubuntu-latest, name: linux-x64, goarch: amd64, cgo: "0" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
