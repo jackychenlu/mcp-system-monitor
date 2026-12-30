@@ -27,7 +27,7 @@ An MCP (Model Context Protocol) server written in Go. It runs over stdio and rep
 - [x] **Live process ranking**: sampled over half a second, not averaged since startup
 - [x] **Port lookup**: ask which program has port 3000 open, and you know
 - [x] **Current network speed**, not just total traffic
-- [x] **Windows, macOS and Linux**, all built from source. No executables are included
+- [x] **Windows, macOS and Linux** downloads that need nothing else installed
 - [x] **Local dashboard** that only this computer can reach by default
 
 | Tool | What it gives you |
@@ -42,25 +42,41 @@ An MCP (Model Context Protocol) server written in Go. It runs over stdio and rep
 
 | You need | What for |
 | :-- | :-- |
-| Go 1.25 or later | Building the server |
+| Windows 10 or later, macOS 13 or later, or Linux | Running the server |
 | Claude Code or another MCP client | Using the tools |
 | Python 3.11 or later | Only for the dashboard |
+| Go 1.25 or later | Only for building it yourself |
 
 ## Quick start 🚀
 
-**1. Build it**
+**1. Download it**
+
+Get the file for your computer from the [latest release](https://github.com/jackychenlu/mcp-system-monitor/releases/latest) and unpack it somewhere it can stay:
+
+| Computer | File |
+| :-- | :-- |
+| Windows, 64-bit | `mcp-system-monitor-windows-x64.zip` |
+| Mac with Apple silicon | `mcp-system-monitor-macos-arm64.tar.gz` |
+| Mac with an Intel processor | `mcp-system-monitor-macos-x64.tar.gz` |
+| Linux, 64-bit Intel or AMD | `mcp-system-monitor-linux-x64.tar.gz` |
+
+On macOS and Linux it is easiest from a terminal, and macOS then shows no warning. Here for a Mac with Apple silicon:
 
 ```bash
-git clone https://github.com/jackychenlu/mcp-system-monitor.git
-cd mcp-system-monitor/CUP
-go build -o mcp-monitor .        # on Windows: go build -o mcp-monitor.exe .
+mkdir -p ~/mcp-system-monitor && cd ~/mcp-system-monitor
+curl -LO https://github.com/jackychenlu/mcp-system-monitor/releases/latest/download/mcp-system-monitor-macos-arm64.tar.gz
+tar -xzf mcp-system-monitor-macos-arm64.tar.gz
 ```
+
+If your system warns about the file, see [the FAQ](#-windows-or-macos-warns-about-the-download). To build it yourself, see [Building from source](#building-from-source-).
 
 **2. Connect it to Claude Code**
 
 ```bash
-claude mcp add system-monitor -- /full/path/to/CUP/mcp-monitor
+claude mcp add system-monitor -- /full/path/to/mcp-monitor        # mcp-monitor.exe on Windows
 ```
+
+`mcp-monitor` has no window of its own. The AI agent starts it. A double-click only shows an empty window, which you can close.
 
 **3. Ask something**, such as "What is using the most memory right now?" or "What is using port 3000?"
 
@@ -69,9 +85,17 @@ Most other MCP clients use a config like this. On Windows, write the path as `C:
 ```json
 {
   "mcpServers": {
-    "system-monitor": { "command": "/full/path/to/CUP/mcp-monitor" }
+    "system-monitor": { "command": "/full/path/to/mcp-monitor" }
   }
 }
+```
+
+## Building from source 🔨
+
+```bash
+git clone https://github.com/jackychenlu/mcp-system-monitor.git
+cd mcp-system-monitor/CUP
+go build -o mcp-monitor .        # on Windows: go build -o mcp-monitor.exe .
 ```
 
 ## How it works 🧭
@@ -86,7 +110,7 @@ flowchart LR
 
 ## Web dashboard (optional, this machine only) 📊
 
-From the root of the repo:
+The dashboard is not part of the download, so clone this repo first. From its root:
 
 ```bash
 cd MCP/web
@@ -94,7 +118,7 @@ pip install -r requirements.txt
 python app.py   # listens on 127.0.0.1:5000 by default, with debug off
 ```
 
-Build the server first, as in the [quick start](#quick-start-). The dashboard looks for `mcp-monitor.exe` (Windows) or `mcp-monitor` (Linux, macOS), first in `MCP/bin/` and then in `CUP/`. If it is somewhere else, give the full path in the `MCP_MONITOR_PATH` environment variable:
+Put the executable that you downloaded or built in `MCP/bin/`. The dashboard looks for `mcp-monitor.exe` (Windows) or `mcp-monitor` (Linux, macOS), first in `MCP/bin/` and then in `CUP/`. If it is somewhere else, give the full path in the `MCP_MONITOR_PATH` environment variable:
 
 ```bash
 MCP_MONITOR_PATH=/path/to/mcp-monitor python app.py                  # Linux, macOS
@@ -120,13 +144,20 @@ The page loads its styles and chart code from an external CDN, so the charts don
 | `MCP/web/` | The Flask dashboard |
 | `MCP/bin/` | `check_system.ps1` / `.bat`, examples of calling it on Windows. They don't need administrator rights. Copy `mcp-monitor.exe` in here, or point to it with `check_system.ps1 -Monitor <path>` |
 
-The repo has no prebuilt binaries, to avoid supply chain risk.
+To avoid supply chain risk, the repo itself holds no prebuilt binaries. GitHub Actions builds the downloads in each release straight from the source at that tag, in the open, and the release lists their SHA-256 checksums.
 
 ## FAQ 🤔
 
 ### ❓ The dashboard shows an error and no data
 
-Most likely it can't find the executable. Build it first, or set `MCP_MONITOR_PATH`. The details are in the terminal the dashboard server runs in.
+Most likely it can't find the executable. Put it in `MCP/bin/`, or set `MCP_MONITOR_PATH`. The details are in the terminal the dashboard server runs in.
+
+### ❓ Windows or macOS warns about the download
+
+The files are not signed with a paid certificate, so the system does not know who made them. `SHA256SUMS.txt` in the release lists their checksums.
+
+- **Windows:** choose **More info**, then **Run anyway**. With [Smart App Control](https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003) turned on, Windows blocks unsigned programs and allows no exception for a single one.
+- **macOS:** this happens with files downloaded in a browser, not with `curl` as above. Try to open it once, then choose **Open Anyway** under **System Settings > Privacy & Security**.
 
 ### ❓ CPU usage is over 100
 
@@ -134,7 +165,7 @@ Most likely it can't find the executable. Build it first, or set `MCP_MONITOR_PA
 
 ### ❓ The old one-line JSON usage no longer works
 
-Typing a line of JSON and getting `tools:` and `result:` back has been removed. Rebuild after updating.
+Typing a line of JSON and getting `tools:` and `result:` back has been removed. Use the MCP setup above instead.
 
 ## Development 🛠️
 
@@ -145,7 +176,7 @@ Typing a line of JSON and getting `tools:` and `result:` back has been removed. 
 
 ## Security notes 🔒
 
-See [SECURITY.md](SECURITY.md) (mostly Chinese). Old versions came with a prebuilt exe, and the web example listened on 0.0.0.0 with debug on. Both have been removed or fixed. Please don't use the old binaries.
+See [SECURITY.md](SECURITY.md) (mostly Chinese). Old versions came with a prebuilt exe, and the web example listened on 0.0.0.0 with debug on. Both have been removed or fixed. Please don't use the old binaries, and only download from [Releases](https://github.com/jackychenlu/mcp-system-monitor/releases).
 
 ## License 📝
 

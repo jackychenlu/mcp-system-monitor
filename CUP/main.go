@@ -3,7 +3,9 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"os"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -14,6 +16,8 @@ import (
 	"mcp-monitor/network"
 	"mcp-monitor/process"
 )
+
+const version = "1.1.0"
 
 const (
 	defaultProcessLimit = 10
@@ -49,6 +53,10 @@ type processArgs struct {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("mcp-monitor", version)
+		return
+	}
 	// stdout 只能放 MCP 訊息，其他輸出一律走 stderr（log 的預設）。
 	if err := newServer().Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		log.Fatal(err)
@@ -56,7 +64,7 @@ func main() {
 }
 
 func newServer() *mcp.Server {
-	server := mcp.NewServer(&mcp.Implementation{Name: "mcp-system-monitor", Version: "1.1.0"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "mcp-system-monitor", Version: version}, nil)
 
 	addTool(server, "get_cpu_info", "Get CPU information and usage", func(a cpuArgs) (any, error) {
 		return cpu.GetCPUInfo(a.PerCPU)
